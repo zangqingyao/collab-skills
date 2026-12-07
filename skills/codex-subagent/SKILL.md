@@ -17,15 +17,15 @@ The CLI workflow has been tested with Windows PowerShell 5.1. The macOS/Linux PO
   - Non-interactive agent shells leave `stdin` open as a pipe, which causes `codex exec "<prompt>"` to hang on `Reading additional input from stdin...`. **Always pipe the prompt via `stdin` using `-`** on PowerShell (or append `</dev/null` on POSIX bash).
 - **Runtime / Timeout Budget**:
   - High-effort reasoning models commonly take **3–6 minutes** for thorough reviews. Give deep reviews a generous timeout budget (e.g. `420s`) and never silently downgrade model or effort without user consent.
-- **Read-Only vs Write Boundaries**:
-  - `-s read-only` restricts Codex's tool execution inside the target workspace. Default templates write the clean final reply via `-o` to a temp file outside the target repo and read it as UTF-8, avoiding stdout truncation/mojibake while leaving the repo untouched.
-  - Local `.rules` remain active by default. Note that `--ignore-rules` skips **all** local `.rules` files (including deny/restriction rules, not just allowlists), so only pass it when you explicitly intend to ignore local `.rules`.
-  - `--ephemeral` prevents persisting Codex subagent session files to disk.
-  - `--worktree` creates a managed Git worktree directory for isolated edits.
+- **Permission Tiers & Read-Only vs Write Boundaries**:
+  - **Tier 1 (Read-only review / bug investigation, default)**: `-s read-only -c approval_policy=never`. Restricts Codex tool execution inside the workspace without interactive approval warnings. Default templates write the clean final reply via `-o` to a temp file outside the target repo and read it as UTF-8; omit `-o` if strict zero-file-write is required.
+  - **Tier 2 (Routine autonomous coding + local tests)**: `-s workspace-write -c approval_policy=never` inside an isolated directory or `--worktree` (if already in a dedicated worktree/dir, point `-C` there directly). Avoid combining `--approve-for-me` with `-s workspace-write` (CLI flag conflict). Note that existing local `.rules` allowlists may still permit specific commands outside the sandbox.
+  - **Tier 3 (Controlled exception — off by default, never auto-escalate)**: `-s danger-full-access -c approval_policy=never` (preferred over `--dangerously-bypass-approvals-and-sandbox` because it keeps the Git repo check). Use **only** with explicit per-task user approval on trusted code in an externally isolated environment after verifying why Tier 2 was blocked; when only a single test or install step is blocked, prefer having the parent agent run that single approved step instead.
+  - Local `.rules` remain active by default (`--ignore-rules` skips **all** local `.rules`, including deny rules). `--ephemeral` prevents persisting session files; `--worktree` creates a managed Git worktree directory.
 
 ## How to Invoke
 
-### 1. Read-only Code Review / Architecture Second Opinion (Windows PowerShell)
+### 1. Read-only Code Review / Architecture Second Opinion (Tier 1, Default)
 ```powershell
 $ErrorActionPreference = 'Continue'
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -33,7 +33,7 @@ $outFile = Join-Path $env:TEMP "codex-reply-$([guid]::NewGuid().ToString('N')).m
 try {
   @'
 <clear task brief, target files, and expected output>
-'@ | codex.cmd exec - -C "<project-dir>" -s read-only --ephemeral --skip-git-repo-check -o $outFile
+'@ | codex.cmd exec - -C "<project-dir>" -s read-only -c approval_policy=never --ephemeral --skip-git-repo-check -o $outFile
   if ($LASTEXITCODE -ne 0) { throw "codex exec failed with exit code $LASTEXITCODE" }
   Get-Content -LiteralPath $outFile -Raw -Encoding UTF8
 } finally {
@@ -41,18 +41,18 @@ try {
 }
 ```
 
-For Git repository diff reviews, place `codex exec` options (`-C`, `-s`) **before** `review`:
+For Git repository diff reviews, place `codex exec` options (`-C`, `-s`, `-c`) **before** `review`:
 ```powershell
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$out = "" | codex.cmd exec -C "<repo-dir>" -s read-only review --uncommitted --ephemeral
+$out = "" | codex.cmd exec -C "<repo-dir>" -s read-only -c approval_policy=never review --uncommitted --ephemeral
 if ($LASTEXITCODE -ne 0) { throw "codex exec review failed with exit code $LASTEXITCODE" }
 $out
 ```
 
-*(macOS / Linux POSIX reference: `codex exec -C "<project-dir>" -s read-only --ephemeral -o "$OUT" "<prompt>" </dev/null`.)*
+*(macOS / Linux POSIX reference: `codex exec -C "<project-dir>" -s read-only -c approval_policy=never --ephemeral -o "$OUT" "<prompt>" </dev/null`.)*
 
-### 2. Scoped Implementation / File Edits
+### 2. Scoped Implementation / Autonomous Coding & Local Tests (Tier 2)
 Use only on an isolated directory or a dedicated Git Worktree so the parent agent and Codex never modify the same files concurrently:
 ```powershell
 $ErrorActionPreference = 'Continue'
@@ -61,14 +61,14 @@ $outFile = Join-Path $env:TEMP "codex-reply-$([guid]::NewGuid().ToString('N')).m
 try {
   @'
 <task brief, exact scope, and verification command>
-'@ | codex.cmd exec - -C "<workdir>" -s workspace-write --worktree -o $outFile
+'@ | codex.cmd exec - -C "<workdir>" -s workspace-write -c approval_policy=never --worktree -o $outFile
   if ($LASTEXITCODE -ne 0) { throw "codex exec failed with exit code $LASTEXITCODE" }
   Get-Content -LiteralPath $outFile -Raw -Encoding UTF8
 } finally {
   Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
 }
 ```
-*(Omit `--worktree` if `<workdir>` is already an isolated worktree or non-Git subfolder; add `--skip-git-repo-check` when running outside a Git repository.)*
+*(Omit `--worktree` if `<workdir>` is already an isolated worktree or non-Git subfolder; add `--skip-git-repo-check` when running outside a Git repository. Always write bare `-c approval_policy=never` without quotes in PowerShell 5.1.)*
 
 ### Useful Flags
 - `-m <MODEL>`: select a specific model (only when explicitly requested by the user).

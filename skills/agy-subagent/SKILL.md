@@ -19,9 +19,11 @@ The wrapper has been tested with Windows PowerShell 5.1. The macOS/Linux POSIX c
   - If the project already has an active `.collab/design.md` or `.collab/<track>/design.md`, keep ongoing design sync, reading feedback, and handoff preparation in `design-collab` (and handle direct in-session reviews yourself) instead of spawning a separate CLI session. Invoke `agy` CLI only when the user explicitly asks to run AGY CLI, requests a cross-vendor blind independent review from AGY, or delegates a bounded AGY-specific task. Treat `已拍板` items as confirmed user decisions unless a fatal flaw is found, and pass relevant `.collab/` paths instead of pasting entire chat histories.
 - **Command-line length limit**:
   - Because `agy` receives the prompt via `-p`, Windows total command-line length is bounded (~32 KB). For very large briefs or code dumps, save the context to a file and instruct `agy` to read that file.
-- **Sandbox, Auth & Log Boundaries**:
-  - **Cross-directory file reads in headless mode**: Headless `agy` cannot prompt for non-workspace file-read permission and auto-denies reads outside `-WorkDir`. Always pass external directories via `-AddDir "<dir1>;<dir2>"` (or `--add-dir <dir>`), or inline the needed text into the prompt.
-  - `--mode plan` is **non-strict read-only** (an agent mode, not an OS-level read-only sandbox; `agy` still accesses user auth/config and CLI logs under `~/.gemini/antigravity-cli`).
+- **Execution Modes, Sandbox & Auth Boundaries**:
+  - **Mode 1 (`-Mode plan`, default)**: Review, research, and planning. Non-strict read-only (an agent mode, not an OS-level read-only sandbox; `agy` still accesses user auth/config and CLI logs under `~/.gemini/antigravity-cli`).
+  - **Mode 2 (`-Mode accept-edits`)**: Auto-approves workspace file edits/creations only; terminal commands still follow tool permission rules (in headless mode, unapproved commands may be skipped while exiting `0`, so inspect `stderr` and let the parent agent run follow-up tests).
+  - **Mode 3 (`-Mode auto`, conditional)**: Auto-approves workspace edits and evaluated commands **only** when a supported terminal sandbox and account are available; otherwise `agy` warns and downgrades to `default`. Never use `--dangerously-skip-permissions` as a fallback, and always check `stderr` plus actual file/test outcomes.
+  - **Cross-directory file reads in headless mode**: Under `plan` / `accept-edits`, headless `agy` cannot prompt for non-workspace file-read permission and auto-denies reads outside `-WorkDir` (note: `auto` permits outside reads from 1.5.14+ when active). Always pass external directories via `-AddDir "<dir1>;<dir2>"` (or `--add-dir <dir>`), or inline the needed text.
   - `--sandbox` / `-Sandbox` requests AGY's terminal sandbox when supported, but on Windows `agy --sandbox` can log that the terminal sandbox is unavailable while still exiting `0`.
   - Running `agy` inside another agent's restricted `read-only` sandbox can fail auth/log access (`Please sign in to view available models`). Run routine read-only reviews with `--mode plan` in a user context that can reach `~/.gemini/antigravity-cli`, and inspect `git --no-optional-locks status --short` afterward. Reserve Git Worktrees for scoped file edits.
 
@@ -48,7 +50,7 @@ Always place `-p "<prompt>"` at the **end** so flags after `-p` are never mispar
 # Read-only review / planning
 agy --mode plan --sandbox --output-format text --print-timeout 180s -p "<task brief>" </dev/null
 
-# Scoped edits (isolated worktree or subfolder only)
+# Auto-approve workspace file edits (isolated worktree or subfolder only)
 agy --mode accept-edits --output-format text --print-timeout 300s -p "<task brief>" </dev/null
 ```
 
