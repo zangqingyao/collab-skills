@@ -1,6 +1,6 @@
 ---
 name: design-collab
-description: Lightweight asynchronous design collaboration between your primary coding/design agent GUI (Antigravity, Codex, Claude Code, Cursor) and Web ChatGPT using a project-local `.collab/design.md`, `.collab/artifacts/`, and `.collab/plan.md`. Use when the user asks to sync design progress for GPT ("同步给 GPT", "同步进度", "sync to GPT"), read GPT's latest feedback/preview ("读一下意见", "读一下 GPT 的意见", "read GPT feedback"), or organize finalized design into an implementation plan ("整理交给 Codex", "出实现方案", "write handoff plan").
+description: Lightweight asynchronous design collaboration between your primary coding/design agent GUI (Antigravity, Codex, Claude Code, Cursor) and Web ChatGPT/Codex using project-local `.collab/design.md`, `.collab/artifacts/`, and `.collab/plan.md`. Use when the user asks to sync progress to GPT ("同步给 GPT", "同步进度", "sync to GPT"), read shared progress ("读一下进度", "read progress"), sync feedback back ("同步回去", "同步回 <project>", "同步 <project>", "sync back"), read feedback ("读一下意见", "读一下 GPT 的意见", "read GPT feedback"), or write a handoff plan ("整理交给 Codex", "出实现方案", "write handoff plan").
 ---
 
 # Design Collaboration Workflow (`.collab/`)
@@ -80,7 +80,10 @@ Web ChatGPT cannot read the host's environment variables. Use a local file tool 
   2. **Current session's bound track**: If no project is named and this ChatGPT session is already bound to a `design.md`, continue reading **that bound `design.md`** rather than jumping to another project's update. (If the user explicitly switches tracks while unsynced feedback for the previous track exists, confirm which track receives the feedback.)
   3. **First valid entry in the pointer file**: Used only when no project is named and the session is not yet bound. If that file cannot be opened, report the broken path—**never silently fall through to entry 2**.
   - On first read and on any explicit track switch, clearly state the project/track name and absolute path in the reply.
-- **On ChatGPT "同步回去" / "sync back"**. Write back to the **absolute `design.md` path most recently read and discussed in the current ChatGPT session**. Keep this target when another project refreshes the pointer. If the target is unclear or conflicts with an explicit path, ask the user before writing. Only change confirmed decisions with explicit user confirmation.
+- **On ChatGPT / peer agent "同步回去" / "同步回 <project>" / "sync back"** (shared-file write-back):
+  - Always resolve sync-back phrases carrying a project/track alias through the pointer file to a shared `.collab/.../design.md`—never treat the alias as another chat window title or route it to another chat thread.
+  - **Without naming a project**: Write back to the **absolute `design.md` path most recently read and discussed in the current session**, keeping this target even if another project refreshed the pointer. If this session is not yet bound to a `design.md`, verify with the user before writing.
+  - **When explicitly naming a path or alias**: If it uniquely matches **1 valid existing `design.md`** (and does not conflict with the session's bound track), re-read that file and merge/write back directly even if the session was not previously bound, reporting the exact target path in the confirmation. If the alias is **not found**, matches **multiple distinct paths**, is **ambiguous/typo-uncertain**, or **conflicts with the session's bound path**, list candidates and confirm with the user before writing. Only change confirmed decisions with explicit user confirmation.
 
 ## Operating Rules
 
