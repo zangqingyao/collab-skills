@@ -87,7 +87,7 @@ try {
   Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
 }
 ```
-*(Swap `-s read-only` to `-s workspace-write` for coding follow-ups; omit `--skip-git-repo-check` inside Git repos.)*
+*(Swap `-s read-only` to `-s workspace-write` for coding follow-ups; omit `--skip-git-repo-check` inside Git repos. Note: `resume` always appends to the recorded session file on disk, even if `-o` is omitted.)*
 
 ### Useful Flags
 - `-m <MODEL>`: select a specific model (only when explicitly requested by the user).
