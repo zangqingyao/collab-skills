@@ -70,6 +70,25 @@ try {
 ```
 *(Omit `--worktree` if `<workdir>` is already an isolated worktree or non-Git subfolder; add `--skip-git-repo-check` when running outside a Git repository. Always write bare `-c approval_policy=never` without quotes in PowerShell 5.1.)*
 
+### 3. Multi-Turn Continuation (`resume`)
+- Keep `--ephemeral` for **one-shot blind reviews or quick checks** so they do not clutter Codex's session list.
+- For **multi-round investigations, cross-critiques, or iterative coding/test loops**, **omit `--ephemeral`** on the first call, capture the printed `session id`, and continue that exact thread with `resume` (place `-C`, `-s`, and `-c` **before** `resume`):
+```powershell
+$ErrorActionPreference = 'Continue'
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$outFile = Join-Path $env:TEMP "codex-reply-$([guid]::NewGuid().ToString('N')).md"
+try {
+  @'
+<follow-up prompt>
+'@ | codex.cmd exec -C "<workdir>" -s read-only -c approval_policy=never resume <SESSION_ID> - --skip-git-repo-check -o $outFile
+  if ($LASTEXITCODE -ne 0) { throw "codex exec resume failed with exit code $LASTEXITCODE" }
+  Get-Content -LiteralPath $outFile -Raw -Encoding UTF8
+} finally {
+  Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
+}
+```
+*(Swap `-s read-only` to `-s workspace-write` for coding follow-ups; omit `--skip-git-repo-check` inside Git repos.)*
+
 ### Useful Flags
 - `-m <MODEL>`: select a specific model (only when explicitly requested by the user).
 - `-i <FILE>`: attach image(s) to the prompt.
