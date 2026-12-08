@@ -20,12 +20,12 @@ The wrapper has been tested with Windows PowerShell 5.1. The macOS/Linux POSIX c
 - **Command-line length limit**:
   - Because `agy` receives the prompt via `-p`, Windows total command-line length is bounded (~32 KB). For very large briefs or code dumps, save the context to a file and instruct `agy` to read that file.
 - **Execution Modes, Sandbox & Auth Boundaries**:
-  - **Mode 1 (`-Mode plan`, default)**: Review, research, and planning. Non-strict read-only (an agent mode, not an OS-level read-only sandbox; `agy` still accesses user auth/config and CLI logs under `~/.gemini/antigravity-cli`).
+  - **Mode 1 (`-Mode plan`, default)**: Review, research, and planning. Non-strict read-only (an agent planning mode, not an OS-level read-only sandbox; `agy` still accesses user auth/config and CLI logs under `~/.gemini/antigravity-cli`).
   - **Mode 2 (`-Mode accept-edits`)**: Auto-approves workspace file edits/creations only; terminal commands still follow tool permission rules (in headless mode, unapproved commands may be skipped while exiting `0`, so inspect `stderr` and let the parent agent run follow-up tests).
-  - **Mode 3 (`-Mode auto`, conditional)**: Auto-approves workspace edits and evaluated commands **only** when a supported terminal sandbox and account are available; otherwise `agy` warns and downgrades to `default`. Never use `--dangerously-skip-permissions` as a fallback, and always check `stderr` plus actual file/test outcomes.
+  - **Mode 3 (`-Mode cli-default`, wrapper-only)**: Omits `--mode` completely so `agy` chooses its mode by account, config, and rollout (avoiding invalid `--mode default` flags).
+  - **Mode 4 (`-Mode auto`, conditional)**: Depends on a supported terminal sandbox, account eligibility, and rollout. On `agy 1.5.25` print mode, `--mode auto` was observed checking rollout before silent auth/experiment refresh and downgrading to default (`1.5.26` not re-tested for explicit `--mode auto`). Never use `--dangerously-skip-permissions` as a fallback.
   - **Cross-directory file reads in headless mode**: Under `plan` / `accept-edits`, headless `agy` cannot prompt for non-workspace file-read permission and auto-denies reads outside `-WorkDir` (note: `auto` permits outside reads from 1.5.14+ when active). Always pass external directories via `-AddDir "<dir1>;<dir2>"` (or `--add-dir <dir>`), or inline the needed text.
-  - `--sandbox` / `-Sandbox` requests AGY's terminal sandbox when supported, but on Windows `agy --sandbox` can log that the terminal sandbox is unavailable while still exiting `0`.
-  - Running `agy` inside another agent's restricted `read-only` sandbox can fail auth/log access (`Please sign in to view available models`). Run routine read-only reviews with `--mode plan` in a user context that can reach `~/.gemini/antigravity-cli`, and inspect `git --no-optional-locks status --short` afterward. Reserve Git Worktrees for scoped file edits.
+  - **Windows sandbox & nested-host boundaries**: Windows terminal sandboxing requires Windows 11 24H2 (August 2026+ update with `processmodel.dll`) or 25H2+. On Windows 11 25H2, launching `agy --sandbox` from a standard user Windows Terminal (including `DETACHED_PROCESS`) has been verified to work, whereas older builds log `Terminal sandbox unavailable` while exiting `0`, and nested launches from GUI or outer-sandboxed agent shells can fail (e.g., `0xC0000142` or auth/log access errors such as `Please sign in to view available models`). When an outer restricted sandbox blocks execution, preserve the error and run from a verified user terminal. Always judge terminal tasks by actual tool exit codes and outputs rather than outer `agy` exit `0` alone; inspect `git --no-optional-locks status --short` afterward and reserve Git Worktrees for scoped file edits.
 
 ## How to Invoke
 
@@ -41,7 +41,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<agy-subagent-dir>/scri
   -Timeout 180s `
   -OutFile "<unique-utf8-out.md>"
 ```
-Optional parameters: `-Mode accept-edits`, `-Model <id>`, `-Effort <level>`, `-OutputFormat json`, `-AddDir "<dir1>;<dir2>"`, `-ExePath "<path-to-agy.exe>"`, or inline `-Prompt "<short text>"`. Avoid `-Timeout 0s` (disables the outer hard timeout).
+Optional parameters: `-Mode accept-edits`, `-Mode cli-default` (omits `--mode`), `-Model <id>`, `-Effort <level>`, `-OutputFormat json`, `-AddDir "<dir1>;<dir2>"`, `-ExePath "<path-to-agy.exe>"`, or inline `-Prompt "<short text>"`. Avoid `-Timeout 0s` (disables the outer hard timeout).
 
 ### Direct Invocation (macOS / Linux POSIX Reference)
 Always place `-p "<prompt>"` at the **end** so flags after `-p` are never misparsed as part of the prompt:
@@ -58,7 +58,7 @@ agy --mode accept-edits --output-format text --print-timeout 300s -p "<task brie
 - `--model <id>`: pin a specific model (only when explicitly requested by the user; run `agy models` to list IDs).
 - `--effort <low|medium|high|xhigh|max>`: control reasoning effort.
 - `--output-format json`: return structured JSON metadata + final response.
-- `--sandbox`: request AGY's terminal sandbox (do not rely on it alone on Windows).
+- `--sandbox`: request AGY's terminal sandbox (requires Windows 11 24H2 Aug 2026+ / 25H2+ on Windows; always verify actual tool exit code and output).
 - `--add-dir <path>`: grant access to an additional directory outside cwd.
 
 ## Delegation Rules & Return Contract

@@ -2,7 +2,7 @@ param(
     [string]$PromptFile = "",
     [string]$Prompt = "",
     [string]$WorkDir = "",
-    [ValidateSet("plan", "accept-edits", "auto")]
+    [ValidateSet("plan", "accept-edits", "auto", "cli-default")]
     [string]$Mode = "plan",
     [string]$Model = "",
     [string]$Effort = "",
@@ -129,7 +129,11 @@ try {
     $hardTimeoutMs = ConvertTo-HardTimeoutMs $Timeout
 
     $argList = New-Object System.Collections.Generic.List[string]
-    foreach ($item in @("--mode", $Mode, "--output-format", $OutputFormat, "--print-timeout", $Timeout)) {
+    if ($Mode -ne "cli-default") {
+        $argList.Add("--mode")
+        $argList.Add($Mode)
+    }
+    foreach ($item in @("--output-format", $OutputFormat, "--print-timeout", $Timeout)) {
         $argList.Add($item)
     }
     if ($Sandbox) { $argList.Add("--sandbox") }

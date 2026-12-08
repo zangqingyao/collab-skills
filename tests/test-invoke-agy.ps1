@@ -9,11 +9,12 @@ $pidFile = Join-Path $testDir 'mock-processes.txt'
 $utf8 = [Text.UTF8Encoding]::new($false)
 
 function Invoke-Wrapper {
-    param([string]$Prompt, [string]$Timeout = '5s', [string]$AddDir)
+    param([string]$Prompt, [string]$Timeout = '5s', [string]$AddDir, [string]$Mode = '')
 
     [IO.File]::WriteAllText($promptFile, $Prompt, $utf8)
     $arguments = @('-ExePath', $mock, '-PromptFile', $promptFile,
                    '-WorkDir', $testDir, '-Timeout', $Timeout, '-OutFile', $outFile)
+    if ($Mode) { $arguments += @('-Mode', $Mode) }
     if ($AddDir) { $arguments += @('-AddDir', $AddDir) }
 
     # Expected failures write to native stderr. Capture it and check the exit code separately.
@@ -62,6 +63,9 @@ internal static class MockAgy
         string prompt = args[promptIndex + 1];
         switch (prompt)
         {
+            case "dump-args":
+                Console.Write(string.Join("\n", args));
+                break;
             case "empty":
                 break;
             case "whitespace":
@@ -105,6 +109,32 @@ internal static class MockAgy
     Write-Host 'PASS exact argument round trip (quotes, spaces, Unicode, backslashes, CRLF)'
     Remove-Item -LiteralPath $outFile
 
+    $result = Invoke-Wrapper -Prompt 'dump-args'
+    if ($result.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outFile -PathType Leaf)) {
+        throw "default Mode: expected exit 0 and OutFile, got exit $($result.ExitCode)."
+    }
+    $defaultArgv = ([IO.File]::ReadAllText($outFile, $utf8) -split "`n")
+    $modeIdx = [Array]::IndexOf($defaultArgv, '--mode')
+    if ($modeIdx -lt 0 -or ($modeIdx + 1) -ge $defaultArgv.Count -or $defaultArgv[$modeIdx + 1] -ne 'plan') {
+        throw "default Mode: expected --mode plan in argv, got: $($defaultArgv -join ' ')"
+    }
+    Write-Host 'PASS default Mode passes --mode plan'
+    Remove-Item -LiteralPath $outFile
+
+    $result = Invoke-Wrapper -Prompt 'dump-args' -Mode 'cli-default'
+    if ($result.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outFile -PathType Leaf)) {
+        throw "cli-default Mode: expected exit 0 and OutFile, got exit $($result.ExitCode)."
+    }
+    $cliDefaultArgv = ([IO.File]::ReadAllText($outFile, $utf8) -split "`n")
+    if ($cliDefaultArgv -contains '--mode' -or $cliDefaultArgv -contains 'cli-default') {
+        throw "cli-default Mode: expected --mode omitted, got: $($cliDefaultArgv -join ' ')"
+    }
+    if (-not ($cliDefaultArgv -contains '--output-format') -or -not ($cliDefaultArgv -contains '--print-timeout') -or -not ($cliDefaultArgv -contains '-p')) {
+        throw "cli-default Mode: missing expected standard flags in argv: $($cliDefaultArgv -join ' ')"
+    }
+    Write-Host 'PASS cli-default Mode omits --mode and preserves other flags'
+    Remove-Item -LiteralPath $outFile
+
     foreach ($case in @('empty', 'whitespace', 'sentinel')) {
         Assert-Rejected (Invoke-Wrapper -Prompt $case) 1 'without usable output' "$case output"
     }
@@ -141,4 +171,4 @@ internal static class MockAgy
     }
 }
 
-Write-Host 'PASS 7 cases, temporary fixtures removed.'
+Write-Host 'PASS 9 cases, temporary fixtures removed.'
