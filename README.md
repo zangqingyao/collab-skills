@@ -86,4 +86,4 @@ macOS/Linux 的 POSIX 命令是参考示例，尚未在 macOS 或 Linux 上实�
 
 ## License
 
-[MIT](./LICENSE)
+[MIT + NO CLAUDE (MITNC-1.0)](./LICENSE)

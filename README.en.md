@@ -81,4 +81,4 @@ The macOS/Linux POSIX commands are reference examples and have not been tested o
 
 ## License
 
-[MIT](./LICENSE)
+[MIT + NO CLAUDE (MITNC-1.0)](./LICENSE)
